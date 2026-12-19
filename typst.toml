@@ -3,6 +3,7 @@ name = "roc-template"
 version = "0.1.0"
 entrypoint = "lib.typ"
 authors = ["kongiok"]
+license = "MPL-2.0"
 description = "中華民國公文、法規與法制作業文書範本（函、令、公告、簽、開會通知單、條文對照表、議案關係文書）"
 keywords = ["chinese", "taiwan", "gongwen", "公文", "法規"]
 categories = ["office"]
