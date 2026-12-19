@@ -1,0 +1,362 @@
+// 公文：函、書函、令、公告、開會（會勘）通知單、簽。
+// 依據：文書處理手冊（行政院104年版）第15點至第19點、附件1、附件7、附錄6。
+//
+// 欄位值之約定：
+//   none  → 印出欄名、內容留白（如「速別：」）。
+//   false → 整列不印（如令、公告不須「受文者」）。
+
+#import "util.typ": *
+#import "page.typ": paper, default-font, default-sizes, default-page-label
+
+// ---------------------------------------------------------------------------
+// 共用元件
+// ---------------------------------------------------------------------------
+
+#let _fmt(v) = {
+  if v == none or v == false { [] }
+  else if type(v) == datetime { roc-date(v) }
+  else if type(v) == array { v.map(x => if type(x) == str { x } else { x }).join("、") }
+  else { v }
+}
+
+/// 欄名＋內容，續行懸掛對齊於冒號之後。
+#let field(name, value, colon: "：") = context {
+  let l = name + colon
+  let w = measure(l).width
+  block(spacing: par.leading, {
+    set par(hanging-indent: w)
+    l + _fmt(value) + parbreak()
+  })
+}
+
+/// 段落（主旨、說明、辦法、依據、公告事項、擬辦……）。
+/// 段名之上不冠數字；無項次時文字緊接冒號之右書寫，續行對齊；
+/// 分項條列時（以 `+` 清單書寫）另列縮格書寫。
+#let segment(name, body, colon: "：") = context {
+  let l = name + colon
+  let w = measure(l).width
+  block(spacing: par.leading, {
+    set par(hanging-indent: w)
+    l + body + parbreak()
+  })
+}
+
+#let 主旨 = segment.with("主旨")
+#let 說明 = segment.with("說明")
+#let 辦法 = segment.with("辦法")
+#let 建議 = segment.with("建議")
+#let 請求 = segment.with("請求")
+#let 擬辦 = segment.with("擬辦")
+#let 依據 = segment.with("依據")
+#let 公告事項 = segment.with("公告事項")
+#let 核示事項 = segment.with("核示事項")
+#let 案由 = segment.with("案由")
+
+// 檔號、保存年限（右上）
+#let _file-box(file-no, retention) = {
+  let rows = ()
+  if file-no != false { rows += ([檔#h(2em)號：], _fmt(file-no)) }
+  if retention != false { rows += ([保存年限：], _fmt(retention)) }
+  if rows.len() > 0 {
+    align(right, box(width: 6cm, grid(columns: (auto, 1fr), align: left, row-gutter: 0.35em, ..rows)))
+  }
+}
+
+// （機關全銜）（文別）；會銜時機關名稱由上而下排列，主辦機關在前。
+#let _title(org, kind) = {
+  let orgs = if type(org) == array { org } else { (org,) }
+  align(center, grid(
+    columns: 2,
+    column-gutter: 1em,
+    align: horizon,
+    stack(dir: ttb, spacing: 0.3em, ..orgs),
+    kind,
+  ))
+}
+
+// 地址、聯絡方式（發文機關）
+#let _sender(address, contact) = {
+  let lines = ()
+  if address != none and address != false { lines.push(field("地址", address)) }
+  if contact != none and contact != false {
+    if type(contact) == dictionary {
+      for (k, v) in contact { lines.push(field(k, v)) }
+    } else {
+      lines.push(field("聯絡方式", contact))
+    }
+  }
+  if lines.len() > 0 { pad(left: 50%, stack(spacing: 0.35em, ..lines)) }
+}
+
+// 首長署名或條戳。
+// signer 可為 (title: "會長", name: "王小明")，或任意 content（如條戳文字、代理署名）。
+// signature 為簽字章圖片時，取代姓名印出。
+#let _signature(signer, signature, size) = {
+  if signer == none or signer == false { return }
+  v(1.5em)
+  text(size: size, {
+    if type(signer) == dictionary {
+      signer.at("title", default: "")
+      h(1em)
+      if signature != none { box(signature) } else { spaced(signer.at("name", default: "○○○"), gap: 0.6em) }
+    } else { signer }
+  })
+}
+
+// ---------------------------------------------------------------------------
+// 函（及書函、令、公告之共同骨架）
+// ---------------------------------------------------------------------------
+
+/// 公文骨架。函、書函、令、公告均由此衍生。
+///
+/// - kind: 文別，如「函」「書函」「令」「公告」。
+/// - org: 機關全銜；會銜時傳陣列，主辦機關在前。
+/// - file-no, retention: 檔號、保存年限。
+/// - address, contact: 發文機關地址與聯絡方式；contact 可為 dictionary，
+///   如 `(承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "x@y.z")`，逐列印出。
+/// - zip, receiver-address: 受文者郵遞區號與地址（郵寄時使用）。
+/// - receiver: 受文者。
+/// - date: 發文日期（datetime 自動轉為「中華民國115年12月18日」）。
+/// - number: 發文字號，可用 `doc-no("淡學會", serial(date, 1))` 產生。
+/// - speed: 速別（最速件、速件、普通件）。
+/// - secrecy: 密等及解密條件或保密期限。
+/// - attachments: 附件。
+/// - to, cc: 正本、副本（字串或陣列）。
+/// - signer, signature: 署名；見 `_signature`。
+/// - seal: 印信圖片；蓋於首頁中間偏右上方（附件7說明三）。
+#let official(
+  kind: "函",
+  org: "（機關全銜）",
+  file-no: none,
+  retention: none,
+  address: none,
+  contact: none,
+  zip: none,
+  receiver-address: none,
+  receiver: none,
+  date: none,
+  number: none,
+  speed: none,
+  secrecy: none,
+  attachments: none,
+  to: none,
+  cc: none,
+  signer: none,
+  signature: none,
+  seal: none,
+  seal-position: (dx: -1cm, dy: 4.5cm),
+  font: default-font,
+  sizes: (:),
+  binding: true,
+  page-label: default-page-label,
+  body,
+) = {
+  let sz = default-sizes + sizes
+  show: paper.with(font: font, size: sz.body, footer-size: sz.footer, binding: binding, page-label: page-label)
+  set document(title: plain(if type(org) == array { org.first() } else { org }) + kind)
+
+  if seal != none { place(top + right, dx: seal-position.dx, dy: seal-position.dy, seal) }
+
+  text(size: sz.meta, _file-box(file-no, retention))
+  v(0.4em)
+  text(size: sz.title, _title(org, kind))
+  v(0.2em)
+  text(size: sz.meta, _sender(address, contact))
+
+  // 受文者
+  if receiver != false {
+    v(0.6em)
+    text(size: sz.meta, {
+      if zip != none and zip != false { block(spacing: 0.5em, _fmt(zip)) }
+      if receiver-address != none and receiver-address != false { block(spacing: 0.5em, _fmt(receiver-address)) }
+    })
+    text(size: sz.receiver, field("受文者", receiver))
+  } else { v(0.6em) }
+
+  // 發文日期、字號等
+  text(size: sz.meta, {
+    v(0.3em)
+    field("發文日期", if date == none { roc-date(none) } else { date })
+    field("發文字號", number)
+    if speed != false { field("速別", speed) }
+    if secrecy != false { field("密等及解密條件或保密期限", secrecy) }
+    if attachments != false { field("附件", attachments) }
+  })
+
+  v(1.2em)
+  body
+
+  // 正本、副本
+  if to != false or cc != false {
+    v(0.8em)
+    text(size: sz.meta, {
+      if to != false { field("正本", to) }
+      if cc != false { field("副本", cc) }
+    })
+  }
+
+  _signature(signer, signature, sz.signer)
+}
+
+/// 函：各機關處理公務（上行、平行、下行）及民眾與機關間申請與答復時使用。
+/// 結構採「主旨」「說明」「辦法」3段式，可用1段完成者不必湊成2段、3段。
+#let letter = official.with(kind: "函")
+
+/// 書函：公務未決階段磋商、徵詢意見或通報，或簡單答復、寄送文件時使用。
+/// 署名通常改蓋機關（單位）條戳，可傳 `signer: [（淡江大學學生會條戳）]`。
+#let note-letter = official.with(kind: "書函")
+
+/// 令：公布法律、發布法規命令、人事命令時使用。不分段，動詞在前；不列受文者、正副本。
+#let order = official.with(
+  kind: "令",
+  address: false, contact: false, zip: false, receiver-address: false, receiver: false,
+  speed: false, secrecy: false, attachments: false, to: false, cc: false,
+)
+
+/// 公告：就主管業務或依法令規定，向公眾或特定對象宣布周知時使用。
+/// 結構分「主旨」「依據」「公告事項」（或「說明」）3段。
+/// 刊登於公報、電子公布欄者免蓋印信、免署首長職銜姓名（`signer: none`）。
+#let announcement = official.with(
+  kind: "公告",
+  address: false, contact: false, zip: false, receiver-address: false, receiver: false,
+  speed: false, secrecy: false, attachments: false, to: false, cc: false,
+)
+
+// ---------------------------------------------------------------------------
+// 開會（會勘）通知單（附件1）
+// ---------------------------------------------------------------------------
+
+/// 開會通知單。`prefix` 可改為「會勘」。本文（body）印於「備註」。
+/// - subject, time, location, chair, liaison: 事由、時間、地點、主持人、聯絡人及電話。
+/// - attendees, observers, cc: 出席者、列席者、副本。
+/// - signer: 通常為條戳，如 `[（淡江大學學生會學生議會條戳）]`。
+#let meeting-notice(
+  prefix: "開會",
+  org: "（機關全銜）",
+  file-no: none,
+  retention: none,
+  zip: none,
+  receiver-address: none,
+  receiver: none,
+  date: none,
+  number: none,
+  speed: none,
+  secrecy: none,
+  attachments: none,
+  subject: none,
+  time: none,
+  location: none,
+  chair: none,
+  liaison: none,
+  attendees: none,
+  observers: none,
+  cc: none,
+  signer: none,
+  signature: none,
+  font: default-font,
+  sizes: (:),
+  binding: true,
+  page-label: default-page-label,
+  body,
+) = {
+  let sz = default-sizes + sizes
+  show: paper.with(font: font, size: sz.body, footer-size: sz.footer, binding: binding, page-label: page-label)
+  set document(title: plain(org) + prefix + "通知單")
+
+  text(size: sz.meta, _file-box(file-no, retention))
+  v(0.4em)
+  text(size: sz.title, _title(org, prefix + "通知單"))
+  v(0.6em)
+  text(size: sz.meta, {
+    if zip != none and zip != false { block(spacing: 0.5em, _fmt(zip)) }
+    if receiver-address != none and receiver-address != false { block(spacing: 0.5em, _fmt(receiver-address)) }
+  })
+  if receiver != false { text(size: sz.receiver, field("受文者", receiver)) }
+
+  text(size: sz.meta, {
+    v(0.3em)
+    field("發文日期", if date == none { roc-date(none) } else { date })
+    field("發文字號", number)
+    if speed != false { field("速別", speed) }
+    if secrecy != false { field("密等及解密條件或保密期限", secrecy) }
+    if attachments != false { field("附件", attachments) }
+  })
+
+  v(1.2em)
+  field(prefix + "事由", subject)
+  field(prefix + "時間", time)
+  field(prefix + "地點", location)
+  field("主持人", chair)
+  field("聯絡人及電話", liaison)
+
+  v(0.8em)
+  text(size: sz.meta, {
+    if attendees != false { field("出席者", attendees) }
+    if observers != false { field("列席者", observers) }
+    if cc != false { field("副本", cc) }
+  })
+
+  v(0.4em)
+  segment("備註", body)
+  _signature(signer, signature, sz.receiver)
+}
+
+// ---------------------------------------------------------------------------
+// 簽（第19點、附錄6）
+// ---------------------------------------------------------------------------
+
+/// 簽：承辦人員就職掌事項，或下級機關首長對上級機關首長有所陳述、請示、請求、建議時使用。
+/// 先簽後稿者按「主旨」「說明」「擬辦」3段式；簽宜載明年月日及單位。
+/// - unit: 簽辦單位（印於「於」之後）。
+/// - mode: 左上角標註，如「簽稿併陳」「先簽後稿」；none 不印。
+/// - closing: 文末陳核語，如 `[敬陳　主任秘書　轉陳　會長]`。
+/// - signer: 承辦人署名，如 `[承辦人　王小明]`。
+#let memo(
+  unit: "（單位）",
+  date: none,
+  mode: none,
+  file-no: none,
+  retention: none,
+  closing: none,
+  signer: none,
+  font: default-font,
+  sizes: (:),
+  binding: true,
+  page-label: default-page-label,
+  body,
+) = {
+  let sz = default-sizes + sizes
+  show: paper.with(font: font, size: sz.body, footer-size: sz.footer, binding: binding, page-label: page-label)
+  set document(title: "簽")
+
+  grid(
+    columns: (1fr, auto),
+    align: (left + bottom, right + top),
+    text(size: sz.meta * 1.2, if mode != none { mode }),
+    text(size: sz.meta, _file-box(file-no, retention)),
+  )
+  v(0.2em)
+  grid(
+    columns: (auto, auto),
+    column-gutter: 1.2em,
+    align: horizon,
+    text(size: sz.title * 1.4)[簽],
+    text(size: sz.meta * 1.2, tracking: 0.25em, stack(
+      spacing: 0.5em,
+      if date == none { "　年　月　日" } else { roc-date(date, prefix: false) },
+      [於#h(0.5em)#unit],
+    )),
+  )
+  v(1.5em)
+  body
+  if closing != none { v(1em); closing }
+  if signer != none { v(1em); text(size: sz.receiver, signer) }
+}
+
+// 中文別名
+#let 函 = letter
+#let 書函 = note-letter
+#let 令 = order
+#let 公告 = announcement
+#let 開會通知單 = meeting-notice
+#let 簽 = memo

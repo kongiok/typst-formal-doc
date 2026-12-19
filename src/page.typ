@@ -1,0 +1,75 @@
+// 公文紙版面（文書處理手冊附件7）：
+//   A4 直式，上下 2.5 公分，右 2.5 公分；
+//   左側距紙緣 1.5 公分處為裝訂線，裝訂線至本文再空 1 公分。
+//   文稿有 2 頁以上者，於每頁之下緣加註頁碼（第16點(二)14）。
+
+#import "items.typ": use-items
+
+#let default-font = ("BiauKaiTC",)
+
+/// 預設字級。可於各文件函式以 `sizes: (body: 14pt)` 局部覆寫。
+#let default-sizes = (
+  title: 20pt,     // 機關全銜、文別
+  receiver: 16pt,  // 受文者
+  body: 16pt,      // 主旨、說明、辦法等本文
+  meta: 12pt,      // 檔號、地址、發文日期、正副本等
+  signer: 20pt,    // 首長署名
+  footer: 10pt,    // 頁碼
+)
+
+/// 裝訂線：虛線，中間以「裝」「訂」「線」三字分隔。
+#let binding-line(height, size: 8pt) = {
+  let seg = block(height: 1fr, width: 0pt, stroke: (left: (paint: luma(90), thickness: 0.5pt, dash: "dotted")))
+  let ch(c) = text(size: size, fill: luma(90), c)
+  box(width: 1em, height: height, grid(
+    columns: 1em,
+    rows: (1fr, auto, 1fr, auto, 1fr, auto, 1fr),
+    align: center,
+    row-gutter: 0.3em,
+    seg, ch[裝], seg, ch[訂], seg, ch[線], seg,
+  ))
+}
+
+/// 頁碼格式：第1頁，共2頁。
+#let default-page-label = (cur, total) => [第#(cur)頁，共#(total)頁]
+
+/// 公文紙之頁面與字型設定。
+/// - binding: 是否印裝訂線。
+/// - page-label: 頁碼函式 `(目前頁, 總頁數) => content`；`none` 則不印。
+/// - items: 分項標號樣式（"gongwen" 或 "law"）。
+#let paper(
+  font: default-font,
+  size: 16pt,
+  footer-size: 10pt,
+  binding: true,
+  page-label: default-page-label,
+  margin: (top: 2.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm),
+  binding-offset: 1.5cm,
+  items: "gongwen",
+  item-indent: 1em,
+  leading: 0.5em,
+  body,
+) = {
+  set page(
+    paper: "a4",
+    margin: margin,
+    background: if binding {
+      context place(
+        top + left,
+        dx: binding-offset - 0.5em,
+        dy: margin.top,
+        binding-line(page.height - margin.top - margin.bottom),
+      )
+    },
+    footer: if page-label != none {
+      context align(center, text(size: footer-size, page-label(
+        counter(page).get().first(),
+        counter(page).final().first(),
+      )))
+    },
+  )
+  set text(font: font, lang: "zh", region: "tw", size: size, cjk-latin-spacing: none)
+  set par(justify: true, leading: leading, spacing: leading)
+  show: use-items.with(style: items, indent: item-indent)
+  body
+}

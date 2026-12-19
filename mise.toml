@@ -1,0 +1,25 @@
+[tools]
+python = "latest"
+typst = "latest"
+uv = "latest"
+
+[tasks.build]
+description = "編譯 examples/ 下所有範例至 out/"
+run = '''
+mkdir -p out
+for f in examples/*.typ; do
+  typst compile --root . "$f" "out/$(basename "$f" .typ).pdf" || exit 1
+done
+'''
+
+[tasks.install]
+description = "將本專案連結為本機套件 @local/roc-template:0.1.0"
+run = '''
+case "$(uname)" in
+  Darwin) base="$HOME/Library/Application Support/typst/packages/local" ;;
+  *) base="${XDG_DATA_HOME:-$HOME/.local/share}/typst/packages/local" ;;
+esac
+mkdir -p "$base/roc-template"
+ln -sfn "$PWD" "$base/roc-template/0.1.0"
+echo "linked -> $base/roc-template/0.1.0"
+'''
