@@ -1,9 +1,9 @@
 // 法制作業：法規草案之總說明、逐條說明、條文對照表；議案關係文書。
 // 依據：中央行政機關法制作業應注意事項第三點至第七點；立法院議案關係文書格式。
 
-#import "util.typ": zh-num, roc-date, fake-bold, spaced, plain
+#import "util.typ": zh-num, roc-date, fake-bold, plain, distribute, segment-styles
 #import "items.typ": use-items
-#import "page.typ": paper, default-font
+#import "page.typ": paper, default-font, default-ming-font
 #import "law.typ": article-label
 
 // ---------------------------------------------------------------------------
@@ -23,7 +23,7 @@
 /// - kind: "law"（法規，以「條」計）或 "rule"（行政規則，以「點」計）。
 /// - amended: 修正之條（點）次陣列，元素為整數、(條, 之幾) 或字串，如 (5, (10, 1))。
 /// - total: 全部條（點）數；修正條文達二分之一者為「修正草案」。
-/// - suffix: 附加於後，如「總說明」「條文對照表」。
+/// - suffix: 附加於後，如「總說明」「對照表」。
 ///
 /// 規則：
 ///   全案修正（≥ 1/2）　→（名稱）修正草案
@@ -59,35 +59,80 @@
 }
 
 // ---------------------------------------------------------------------------
-// 對照表
+// 對照表（立法院議案關係文書格式）
 // ---------------------------------------------------------------------------
 
-#let _cell(c) = if c == none { [] } else {
-  set par(justify: true, first-line-indent: 0em)
-  c
+// 字框固定為 1em，使行距僅由 leading 決定，不受字型影響。
+#let _em-box = (top-edge: 0.88em, bottom-edge: -0.12em)
+
+// 去除 content 開頭之空白與分段，以便控制首行縮排。
+#let _trim-start(c) = {
+  if type(c) != content or not c.has("children") { return c }
+  let ch = c.children
+  while ch.len() > 0 and (ch.first() == [ ] or ch.first().func() == parbreak) { ch = ch.slice(1) }
+  ch.join()
 }
 
-#let _table(header, columns, rows, size) = {
-  set text(size: size)
-  show: use-items.with(style: "law", indent: 0em)
-  table(
+// 條文欄：首段（第○條　……）頂格，續行縮一字；第二項以下首行再空二字；
+// 款縮一字，續行較標號再縮一字。
+#let _article-cell(c) = if c == none { [] } else {
+  let body = _trim-start(c)
+  set par(hanging-indent: 1em, first-line-indent: (amount: 3em, all: true))
+  show: use-items.with(style: "bill", indent: 1em, step: 1em, hang: (1em, 2em, 1em, 2em))
+  // 全形空格固定為一字寬，不隨左右對齊伸縮。
+  show "　": h(1em)
+  h(-3em) + body + parbreak()
+}
+
+// 說明欄：文字及「一、」均頂格；「一、」之續行縮一字，「(一)」之續行縮二字。
+#let _note-cell(c) = if c == none { [] } else {
+  set par(hanging-indent: 0em, first-line-indent: 0em)
+  show: use-items.with(style: "bill", indent: 0em, step: 1em, hang: (1em, 2em, 1em, 2em))
+  c + parbreak()
+}
+
+// 標題：楷體，不加粗，自表格左緣縮排。
+#let _table-title(t, font, size) = block(
+  above: 0em, below: 0.9em, sticky: true, pad(left: 3.8em, {
+    set par(first-line-indent: 0em, hanging-indent: 0em)
+    text(font: font, size: size, .._em-box, t)
+  }),
+)
+
+// 外框粗線、內部細線；欄名逐字分散；跨頁時不重複欄名。
+#let _table(header, columns, rows, font, size) = {
+  let last = columns.len() - 1
+  let (thick, thin) = (1.5pt, 0.5pt)
+  set text(font: font, size: size, .._em-box)
+  set par(justify: true, leading: 0.5em, spacing: 0.5em)
+  // 橫線均以內容（而非格線）繪製，跨頁處始不致出現橫線。
+  let rule = line(length: 100%, stroke: (thickness: thick, cap: "square"))
+  let separator = table.cell(colspan: columns.len(), inset: 0pt, stroke: none, line(length: 100%, stroke: thin))
+  block(above: 0pt, below: 0pt, sticky: true, rule)
+  block(above: 0pt, below: 0pt, table(
     columns: columns,
-    inset: (x: 0.5em, y: 0.6em),
+    inset: (x: 0.5em, y: 0.35em),
     align: left + top,
-    stroke: 0.6pt,
-    table.header(..header.map(h => table.cell(align: center + horizon, fill: luma(235), h))),
-    ..rows.flatten(),
-  )
+    stroke: (x, y) => (
+      left: if x == 0 { thick } else { thin },
+      right: if x == last { thick } else { thin },
+    ),
+    ..header.map(distribute),
+    ..rows.map(r => (separator, ..r)).flatten(),
+  ))
+  block(above: 0pt, rule)
 }
 
-/// 修正條文對照表（三欄：修正條文｜現行條文｜說明）。
+/// 修正條文對照表（三欄：修正條文｜現行條文｜說明），依立法院議案關係文書格式。
 ///
 /// rows：每列一個 dictionary：
 ///   (no: 5, new: [第五條　……], old: [第五條　……], note: [……])
 ///   - no：條次（供自動標題用），可為整數、(10, 1)（第十條之一）或字串。
-///   - 新增條文 old 省略；刪除條文 new 可寫 [第十二條　（刪除）]。
+///   - 項與項之間空一行，自動縮排；款、目以 `+` 清單書寫。
+///   - 新增條文省略 old；刪除條文 new 寫 [第十二條　（刪除）]。
 /// title：auto 則依 draft-title 規則產生。
-/// 修正處可用 `#ins[...]`（加底線）標示。
+/// 修正處以 `#ins[...]` 加底線：新增文字標於修正條文欄，刪除文字標於現行條文欄。
+/// font、title-font：表格內文（明體）、標題（楷體）之字型。
 #let amend-table(
   name: "（法規名稱）",
   kind: "law",
@@ -95,20 +140,22 @@
   title: auto,
   rows: (),
   columns: (1fr, 1fr, 1fr),
-  size: 12pt,
-  title-size: 18pt,
+  font: default-ming-font,
+  size: 10.5pt,
+  title-font: default-font,
+  title-size: 14pt,
 ) = {
   let amended = rows.filter(r => "no" in r).map(r => r.no)
   let t = if title == auto {
-    draft-title(name, kind: kind, amended: amended, total: total, suffix: if kind == "rule" { "對照表" } else { "條文對照表" })
+    draft-title(name, kind: kind, amended: amended, total: total, suffix: "對照表")
   } else { title }
-  _title-block(t, title-size)
-  let header = if kind == "rule" { ([修正規定], [現行規定], [說明]) } else { ([修正條文], [現行條文], [說明]) }
+  _table-title(t, title-font, title-size)
+  let header = if kind == "rule" { ("修正規定", "現行規定", "說明") } else { ("修正條文", "現行條文", "說明") }
   _table(header, columns, rows.map(r => (
-    _cell(r.at("new", default: none)),
-    _cell(r.at("old", default: none)),
-    _cell(r.at("note", default: none)),
-  )), size)
+    _article-cell(r.at("new", default: none)),
+    _article-cell(r.at("old", default: none)),
+    _note-cell(r.at("note", default: none)),
+  )), font, size)
 }
 
 /// 制定（訂定）案之逐條說明（兩欄：條文｜說明）。
@@ -119,70 +166,113 @@
   title: auto,
   rows: (),
   columns: (1fr, 1fr),
-  size: 12pt,
-  title-size: 18pt,
+  font: default-ming-font,
+  size: 10.5pt,
+  title-font: default-font,
+  title-size: 14pt,
 ) = {
   let t = if title == auto { draft-title(name, action: "enact") } else { title }
-  _title-block(t, title-size)
-  let header = if kind == "rule" { ([規定], [說明]) } else { ([條文], [說明]) }
+  _table-title(t, title-font, title-size)
+  let header = if kind == "rule" { ("規定", "說明") } else { ("條文", "說明") }
   _table(header, columns, rows.map(r => (
-    _cell(r.at("text", default: none)),
-    _cell(r.at("note", default: none)),
-  )), size)
+    _article-cell(r.at("text", default: none)),
+    _note-cell(r.at("note", default: none)),
+  )), font, size)
 }
 
-/// 修正處標示（底線）。
-#let ins(body) = underline(offset: 0.15em, body)
+/// 修正處標示（底線，標點亦連續劃線）。
+#let ins(body) = underline(offset: 0.16em, stroke: 0.5pt, evade: false, body)
 
 // ---------------------------------------------------------------------------
 // 議案關係文書（立法院格式）
 // ---------------------------------------------------------------------------
 
-/// 提案人、連署人名單：每列若干人，姓名逐字排開。
-#let signers(label, names, columns: 5, size: none) = context {
+/// 提案人、連署人名單：每列 columns 人；二字姓名中間空一字，與三字姓名等寬。
+/// - indent: 名單左縮排。
+#let signers(label, names, columns: 5, indent: 11em) = context {
   let l = label + "："
   let w = measure(l).width
-  block(spacing: 0.8em, grid(
-    columns: (w, ..((1fr,) * columns)),
-    row-gutter: 0.6em,
-    l,
-    ..names.enumerate().map(((i, n)) => {
-      let cell = spaced(n, gap: 0.3em)
-      if i > 0 and calc.rem(i, columns) == 0 { ([], cell) } else { (cell,) }
-    }).flatten(),
-  ))
+  let cell = measure(h(5em)).width
+  block(above: par.leading, below: par.leading, pad(left: indent, block(width: w + cell * columns, {
+    set par(justify: false, first-line-indent: 0em, hanging-indent: w)
+    l
+    for n in names {
+      let c = if type(n) == str and n.clusters().len() == 2 { n.clusters().join(h(1em)) } else { n }
+      // 姓名過長者占用二格以上。
+      let span = calc.max(1, calc.ceil((measure(c).width + measure(h(0.5em)).width) / cell))
+      box(width: cell * span, c)
+    }
+    parbreak()
+  })))
 }
 
 /// 議案關係文書（仿立法院議案關係文書）。
 ///
 /// - assembly: 議會名稱，如「立法院」「淡江大學學生會學生議會」。
-/// - session: 屆次會期，如「第46屆第1會期第3次大會」。
-/// - serial: 右上角編號，如 ("議總第12號", "議員提案第34號")。
+/// - session: 屆次會期，如「第46屆第1會期第3次會議」；印於每頁頁首。
+/// - bill-no: 議案編號（右上角）；none 不印。
+/// - since: 標題旁之編號起始註記，如「中華民國41年9月起編號」；none 不印。
+/// - serial: 字號，如 ("院總第20號", "委員提案第11008086號")，首項字級較大。
 /// - date: 印發日期。
-/// 本文常用 `#案由[]`、`#說明[]`、`#signers("提案人", (...))`，其後接總說明與對照表。
+/// - start-page: 起始頁碼。
+/// - page-label: 頁碼格式，預設「委 59」（委員提案）。
+/// - font, ming-font: 標題與案由（楷體）、其餘內文（明體）之字型。
+///
+/// 本文依序為 `#案由[]`、`#說明[]`、`#signers("提案人", (...))`、`#signers("連署人", (...))`，
+/// 換頁後接 `#amend-table(...)`。
 #let bill(
   assembly: "立法院",
   session: none,
+  bill-no: none,
+  since: none,
   serial: (),
   date: none,
+  start-page: 1,
   font: default-font,
-  size: 14pt,
+  ming-font: default-ming-font,
+  size: 10.5pt,
   binding: false,
-  page-label: (cur, total) => [－#(cur)－],
+  page-label: (cur, total) => [委#h(0.5em)#cur],
   body,
 ) = {
-  show: paper.with(font: font, size: size, binding: binding, page-label: page-label, items: "law")
-  set document(title: assembly + "議案關係文書")
-  align(center, text(size: size * 1.15, fake-bold(assembly + (if session != none { session } else { "" }) + "議案關係文書")))
-  v(0.3em)
-  grid(
-    columns: (1fr, auto),
-    align: (left + bottom, right),
-    text(size: size * 0.85, if date != none { roc-date(date) + "印發" }),
-    if serial.len() > 0 {
-      box(stroke: 0.6pt, inset: 0.5em, text(size: size * 0.85, stack(spacing: 0.4em, ..serial)))
-    },
+  let head = assembly + (if session != none { session } else { "" }) + "議案關係文書"
+  show: paper.with(
+    font: ming-font, size: size, footer-size: size, binding: binding, page-label: page-label,
+    margin: (top: 3.5cm, bottom: 3cm, left: 2.5cm, right: 2.4cm),
+    header: align(center, text(size: size, head)),
+    header-ascent: 17pt,
+    footer-descent: 30pt,
   )
-  v(1em)
+  set document(title: assembly + "議案關係文書")
+  set text(.._em-box)
+  // 說明之行距為二倍行高；「一、」縮一字，「(一)」再縮二字。
+  set par(leading: 1em, spacing: 1em)
+  show: use-items.with(style: "bill", indent: 1em, step: 2em)
+  counter(page).update(start-page)
+  segment-styles.update((
+    案由: (text: (font: font, size: 14pt), par: (leading: 0.73em, spacing: 0.73em), indent: 1.86em, below: 33pt),
+  ))
+
+  let kai(size, body) = text(font: font, size: size, body)
+  if bill-no != none { block(below: 14pt, width: 100%, align(right, [議案編號：#bill-no#h(1.5em)])) }
+  let small = ()
+  if since != none { small.push("（" + since + "）") }
+  if date != none { small.push(roc-date(date) + "印發") }
+  // 標題與印發日期並列；名稱過長時，日期改置於標題下方。
+  block(below: 33pt, width: 100%, layout(area => {
+    let title = box(kai(21pt, assembly + "議案關係文書"))
+    let notes = kai(size, stack(spacing: 0pt, ..small))
+    let row = pad(left: 4em, grid(columns: 2, column-gutter: 1em, align: horizon, title, notes))
+    if measure(row).width <= area.width { row } else {
+      stack(spacing: 8pt, title, align(right, pad(right: 1.5em, notes)))
+    }
+  }))
+  if serial.len() > 0 {
+    block(below: 33pt, for (i, s) in serial.enumerate() {
+      if i > 0 { h(2em) }
+      kai(if i == 0 { 21pt } else { 17pt }, s)
+    })
+  }
   body
+  segment-styles.update((:))
 }

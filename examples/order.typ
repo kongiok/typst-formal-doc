@@ -8,8 +8,8 @@
   retention: "永久",
   date: d,
   number: doc-no("淡學會", serial(d, 2)),
-  signer: (title: "會長", name: "王小明"),
-  // seal: image("seal.png", width: 4cm),  // 印信位置（限令、公告）
+  signature: none,  // 尚未簽名，保留空白；簽妥後改為 image("signature.png")
+  seal: none,       // 尚未用印，保留空白；用印後改為 image("seal.png")
 )
 
 #block(inset: (left: 1em))[

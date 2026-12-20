@@ -76,6 +76,13 @@
   s.clusters().join(h(gap))
 }
 
+/// 段落（主旨、說明、案由……）之版式覆寫，以段名為鍵，供 `bill` 等改變字型、行距用。
+/// 值為 dictionary：text、par（set 規則參數）、indent（左縮排）、below（段後距離）。
+#let segment-styles = state("roc.segment-styles", (:))
+
+/// 將字串逐字均勻分散至整個可用寬度。例：對照表欄名「修　正　條　文」。
+#let distribute(s) = s.clusters().join(h(1fr))
+
 /// 以描邊模擬粗體（標楷體多無粗體字重）。
 #let fake-bold(body, amount: 0.035em) = text(stroke: amount + black, body)
 

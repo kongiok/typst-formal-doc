@@ -16,7 +16,11 @@
   attachments: none,
   to: "（正本受文者）",
   cc: none,
-  signer: (title: "（首長職稱）", name: "○○○"),
+  // 簽名：尚未簽名時為 none，保留空白；簽妥後將圖檔放在本檔旁邊，改為：
+  // signature: image("signature.png"),
+  signature: none,
+  // 印信：函通常不蓋；令、公告預設保留空白，需要時改為：
+  // seal: image("seal.png"),
 )
 
 #主旨[（全文精要，說明行文目的與期望），請查照。]

@@ -32,6 +32,15 @@
     n => stem(n) + "、",
     n => "（" + stem(n) + "）",
   ),
+  // 立法院議案關係文書：目之括號為半形。
+  bill: (
+    n => zh-num(n) + "、",
+    n => "(" + zh-num(n) + ")",
+    n => str(n) + ".",
+    n => "(" + str(n) + ")",
+    n => stem(n) + "、",
+    n => "(" + stem(n) + ")",
+  ),
 )
 
 #let _labels(style) = if type(style) == array { style } else { label-styles.at(style) }
@@ -40,12 +49,15 @@
 /// - label: 標號字串（如「一、」）。
 /// - offset: 相對於外層之左縮排。
 /// - depth: 內文中之巢狀清單所處層級。
-#let hanging-item(label, body, offset: 0em, depth: none) = context {
-  let w = measure(label).width
+/// - hang: 續行相對於標號之縮排；auto 則對齊標號後之文字。
+#let hanging-item(label, body, offset: 0em, depth: none, hang: auto) = context {
+  let lw = measure(label).width
+  let w = if hang == auto { lw } else { hang }
   block(spacing: par.leading, pad(left: offset, {
     set par(hanging-indent: w, first-line-indent: (amount: w, all: false))
     if depth != none { item-depth.update(depth) }
-    label + body + parbreak()
+    // 標號固定寬度，避免左右對齊時「、」被擠壓。
+    box(width: lw, label) + body + parbreak()
     if depth != none { item-depth.update(depth - 1) }
   }))
 }
@@ -53,21 +65,23 @@
 /// 將一個 enum 依指定標號樣式重排。
 /// - indent: 第一層標號相對外層之縮排。
 /// - step: 每下一層，標號比上一層標號再縮排多少。
-#let render-enum(it, style: "gongwen", indent: 1em, step: 1em) = context {
+/// - hang: 續行縮排；auto、長度，或依層級排列之陣列（最後一項沿用至更深層）。
+#let render-enum(it, style: "gongwen", indent: 1em, step: 1em, hang: auto) = context {
   let labels = _labels(style)
   let d = item-depth.get()
   let fmt = labels.at(calc.min(d, labels.len() - 1))
   let off = if d == 0 { indent } else { step }
+  let hg = if type(hang) == array { hang.at(calc.min(d, hang.len() - 1)) } else { hang }
   let n = if it.start == auto { 1 } else { it.start }
   for item in it.children {
     if item.number != auto { n = item.number }
-    hanging-item(fmt(n), item.body, offset: off, depth: d + 1)
+    hanging-item(fmt(n), item.body, offset: off, depth: d + 1, hang: hg)
     n += 1
   }
 }
 
 /// 套用分項標號之 show 規則。用法：`#show: use-items.with(style: "law")`
-#let use-items(style: "gongwen", indent: 1em, step: 1em, body) = {
-  show enum: it => render-enum(it, style: style, indent: indent, step: step)
+#let use-items(style: "gongwen", indent: 1em, step: 1em, hang: auto, body) = {
+  show enum: it => render-enum(it, style: style, indent: indent, step: step, hang: hang)
   body
 }

@@ -7,6 +7,9 @@
 
 #let default-font = ("BiauKaiTC",)
 
+/// 明體：議案關係文書之說明、對照表內文用；西文及數字用 Times New Roman。
+#let default-ming-font = ((name: "Times New Roman", covers: "latin-in-cjk"), "Songti TC")
+
 /// 預設字級。可於各文件函式以 `sizes: (body: 14pt)` 局部覆寫。
 #let default-sizes = (
   title: 20pt,     // 機關全銜、文別
@@ -36,6 +39,7 @@
 /// 公文紙之頁面與字型設定。
 /// - binding: 是否印裝訂線。
 /// - page-label: 頁碼函式 `(目前頁, 總頁數) => content`；`none` 則不印。
+/// - header: 頁首內容；`none` 則不印。
 /// - items: 分項標號樣式（"gongwen" 或 "law"）。
 #let paper(
   font: default-font,
@@ -45,6 +49,9 @@
   page-label: default-page-label,
   margin: (top: 2.5cm, bottom: 2.5cm, left: 2.5cm, right: 2.5cm),
   binding-offset: 1.5cm,
+  header: none,
+  header-ascent: 30%,
+  footer-descent: 30%,
   items: "gongwen",
   item-indent: 1em,
   leading: 0.5em,
@@ -53,6 +60,9 @@
   set page(
     paper: "a4",
     margin: margin,
+    header: header,
+    header-ascent: header-ascent,
+    footer-descent: footer-descent,
     background: if binding {
       context place(
         top + left,

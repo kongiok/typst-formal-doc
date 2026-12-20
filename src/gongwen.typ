@@ -4,6 +4,7 @@
 // 欄位值之約定：
 //   none  → 印出欄名、內容留白（如「速別：」）。
 //   false → 整列不印（如令、公告不須「受文者」）。
+// 簽名（signature）、印信（seal）亦同：none → 保留空白待補；false → 不留位置。
 
 #import "util.typ": *
 #import "page.typ": paper, default-font, default-sizes, default-page-label
@@ -33,12 +34,17 @@
 /// 段名之上不冠數字；無項次時文字緊接冒號之右書寫，續行對齊；
 /// 分項條列時（以 `+` 清單書寫）另列縮格書寫。
 #let segment(name, body, colon: "：") = context {
-  let l = name + colon
-  let w = measure(l).width
-  block(spacing: par.leading, {
-    set par(hanging-indent: w)
-    l + body + parbreak()
-  })
+  let st = segment-styles.get().at(name, default: (:))
+  set text(..st.at("text", default: (:)))
+  set par(..st.at("par", default: (:)))
+  context {
+    let l = name + colon
+    let w = measure(l).width
+    block(above: par.leading, below: st.at("below", default: par.leading), pad(left: st.at("indent", default: 0em), {
+      set par(hanging-indent: w)
+      l + body + parbreak()
+    }))
+  }
 }
 
 #let 主旨 = segment.with("主旨")
@@ -88,19 +94,35 @@
   if lines.len() > 0 { pad(left: 50%, stack(spacing: 0.35em, ..lines)) }
 }
 
-// 首長署名或條戳。
-// signer 可為 (title: "會長", name: "王小明")，或任意 content（如條戳文字、代理署名）。
-// signature 為簽字章圖片時，取代姓名印出。
-#let _signature(signer, signature, size) = {
-  if signer == none or signer == false { return }
+// 預留之圖檔位置：有圖則置入，無圖則留白；兩者所占空間相同，補圖後版面不變。
+#let _image-slot(img, width: auto, height: auto, alignment: left + horizon) = box(
+  width: width, height: height, align(alignment, if img != none { img }),
+)
+
+// 署名（簽字章、條戳）。
+//   signature: image(...)        → 置入簽名圖檔，高度自動縮放為 height；
+//   signature: none、無 signer   → 尚未簽名，保留同高之空白；
+//   signer: (title:, name:)      → 以文字署名；有圖時圖檔取代姓名，
+//                                  只給 title 而無圖時，職銜後留白待簽；
+//   signer: 其他 content         → 照印（如條戳文字），有圖時圖檔接於其後；
+//   signer: false                → 不印署名，亦不留白。
+#let _signature(signer, signature, size, height) = {
+  if signer == false or signature == false { return }
+  let name = none
+  let label = signer
+  if type(signer) == dictionary {
+    label = signer.at("title", default: none)
+    name = signer.at("name", default: none)
+  }
+  // 圖檔未自訂尺寸時，依預留高度等比例縮放。
+  set image(height: height, fit: "contain")
   v(1.5em)
-  text(size: size, {
-    if type(signer) == dictionary {
-      signer.at("title", default: "")
-      h(1em)
-      if signature != none { box(signature) } else { spaced(signer.at("name", default: "○○○"), gap: 0.6em) }
-    } else { signer }
-  })
+  block(breakable: false, text(size: size, {
+    if label != none { label; h(1em) }
+    if signature != none or (name == none and (label == none or type(signer) == dictionary)) {
+      box(baseline: if label != none { 50% - 0.35em } else { 0% }, _image-slot(signature, height: height))
+    } else if name != none { spaced(name, gap: 0.6em) }
+  }))
 }
 
 // ---------------------------------------------------------------------------
@@ -122,8 +144,12 @@
 /// - secrecy: 密等及解密條件或保密期限。
 /// - attachments: 附件。
 /// - to, cc: 正本、副本（字串或陣列）。
-/// - signer, signature: 署名；見 `_signature`。
-/// - seal: 印信圖片；蓋於首頁中間偏右上方（附件7說明三）。
+/// - signature: 簽名圖檔，如 `image("signature.png")`；none 則保留空白待補。
+/// - signature-height: 簽名圖檔之高度，亦為留白之高度。
+/// - signer: 文字署名；false 則不印署名亦不留白。詳見 `_signature`。
+/// - seal: 印信圖檔，如 `image("seal.png")`，置於發文字號右側（附件7說明三）；
+///   none 則保留空白待補，false 則不留位置（函、書函之預設）。
+/// - seal-size: 印信之邊長，亦為留白之大小。
 #let official(
   kind: "函",
   org: "（機關全銜）",
@@ -143,8 +169,9 @@
   cc: none,
   signer: none,
   signature: none,
-  seal: none,
-  seal-position: (dx: -1cm, dy: 4.5cm),
+  signature-height: 2.4cm,
+  seal: false,
+  seal-size: 5.5cm,
   font: default-font,
   sizes: (:),
   binding: true,
@@ -154,8 +181,6 @@
   let sz = default-sizes + sizes
   show: paper.with(font: font, size: sz.body, footer-size: sz.footer, binding: binding, page-label: page-label)
   set document(title: plain(if type(org) == array { org.first() } else { org }) + kind)
-
-  if seal != none { place(top + right, dx: seal-position.dx, dy: seal-position.dy, seal) }
 
   text(size: sz.meta, _file-box(file-no, retention))
   v(0.4em)
@@ -173,8 +198,8 @@
     text(size: sz.receiver, field("受文者", receiver))
   } else { v(0.6em) }
 
-  // 發文日期、字號等
-  text(size: sz.meta, {
+  // 發文日期、字號等；右側為印信位置
+  let meta = text(size: sz.meta, {
     v(0.3em)
     field("發文日期", if date == none { roc-date(none) } else { date })
     field("發文字號", number)
@@ -182,6 +207,15 @@
     if secrecy != false { field("密等及解密條件或保密期限", secrecy) }
     if attachments != false { field("附件", attachments) }
   })
+  if seal == false { meta } else {
+    set image(width: seal-size, fit: "contain")
+    grid(
+      columns: (1fr, seal-size),
+      column-gutter: 0.5em,
+      meta,
+      _image-slot(seal, width: seal-size, height: seal-size, alignment: center + horizon),
+    )
+  }
 
   v(1.2em)
   body
@@ -195,7 +229,7 @@
     })
   }
 
-  _signature(signer, signature, sz.signer)
+  _signature(signer, signature, sz.signer, signature-height)
 }
 
 /// 函：各機關處理公務（上行、平行、下行）及民眾與機關間申請與答復時使用。
@@ -211,15 +245,17 @@
   kind: "令",
   address: false, contact: false, zip: false, receiver-address: false, receiver: false,
   speed: false, secrecy: false, attachments: false, to: false, cc: false,
+  seal: none,
 )
 
 /// 公告：就主管業務或依法令規定，向公眾或特定對象宣布周知時使用。
 /// 結構分「主旨」「依據」「公告事項」（或「說明」）3段。
-/// 刊登於公報、電子公布欄者免蓋印信、免署首長職銜姓名（`signer: none`）。
+/// 刊登於公報、電子公布欄者免蓋印信、免署首長職銜姓名（`seal: false, signer: false`）。
 #let announcement = official.with(
   kind: "公告",
   address: false, contact: false, zip: false, receiver-address: false, receiver: false,
   speed: false, secrecy: false, attachments: false, to: false, cc: false,
+  seal: none,
 )
 
 // ---------------------------------------------------------------------------
@@ -230,6 +266,7 @@
 /// - subject, time, location, chair, liaison: 事由、時間、地點、主持人、聯絡人及電話。
 /// - attendees, observers, cc: 出席者、列席者、副本。
 /// - signer: 通常為條戳，如 `[（淡江大學學生會學生議會條戳）]`。
+/// - signature: 簽名或條戳圖檔；與 signer 均為 none 時保留空白待補。
 #let meeting-notice(
   prefix: "開會",
   org: "（機關全銜）",
@@ -253,6 +290,7 @@
   cc: none,
   signer: none,
   signature: none,
+  signature-height: 2.4cm,
   font: default-font,
   sizes: (:),
   binding: true,
@@ -298,7 +336,7 @@
 
   v(0.4em)
   segment("備註", body)
-  _signature(signer, signature, sz.receiver)
+  _signature(signer, signature, sz.receiver, signature-height)
 }
 
 // ---------------------------------------------------------------------------
@@ -310,7 +348,8 @@
 /// - unit: 簽辦單位（印於「於」之後）。
 /// - mode: 左上角標註，如「簽稿併陳」「先簽後稿」；none 不印。
 /// - closing: 文末陳核語，如 `[敬陳　主任秘書　轉陳　會長]`。
-/// - signer: 承辦人署名，如 `[承辦人　王小明]`。
+/// - signer: 承辦人署名，如 `[承辦人　王小明]`；只印職稱、姓名留白待簽用 `(title: "承辦人")`。
+/// - signature: 簽名圖檔；與 signer 均為 none 時保留空白待補。
 #let memo(
   unit: "（單位）",
   date: none,
@@ -319,6 +358,8 @@
   retention: none,
   closing: none,
   signer: none,
+  signature: none,
+  signature-height: 2.4cm,
   font: default-font,
   sizes: (:),
   binding: true,
@@ -350,7 +391,7 @@
   v(1.5em)
   body
   if closing != none { v(1em); closing }
-  if signer != none { v(1em); text(size: sz.receiver, signer) }
+  _signature(signer, signature, sz.receiver, signature-height)
 }
 
 // 中文別名
