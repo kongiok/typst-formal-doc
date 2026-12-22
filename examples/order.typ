@@ -4,7 +4,7 @@
 #let d = datetime(year: 2026, month: 12, day: 18)
 
 #show: 令.with(
-  org: "淡江大學學生會",
+  sender: "淡江大學學生會",
   retention: "永久",
   date: d,
   number: doc-no("淡學會", serial(d, 2)),

@@ -4,14 +4,19 @@
 #let today = datetime(year: 2026, month: 12, day: 18)
 
 #show: 函.with(
-  org: "淡江大學學生會",
+  sender: (
+    name: "淡江大學學生會",
+    zip: "251301",
+    address: "新北市淡水區英專路151號",
+    contact: (承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "president@example.org"),
+  ),
+  receiver: (
+    name: "淡江大學學生事務處",
+    zip: "251301",
+    address: "新北市淡水區英專路151號",
+  ),
   file-no: none,
   retention: "1年",
-  address: "251301新北市淡水區英專路151號",
-  contact: (承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "president@example.org"),
-  zip: "251301",
-  receiver-address: "新北市淡水區英專路151號",
-  receiver: "淡江大學學生事務處",
   date: today,
   number: doc-no("淡學會", serial(today, 1)),
   speed: "普通件",

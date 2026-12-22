@@ -30,7 +30,7 @@ typst init @local/roc-template:0.1.0 my-letter   # 由範本建立新文件
 #let d = datetime(year: 2026, month: 12, day: 18)
 
 #show: 函.with(
-  org: "淡江大學學生會",
+  sender: (name: "淡江大學學生會", address: "新北市淡水區英專路151號"),
   receiver: "淡江大學學生事務處",
   date: d,                                  // → 中華民國115年12月18日
   number: doc-no("淡學會", serial(d, 1)),   // → 淡學會字第11512180001號
@@ -59,7 +59,9 @@ typst init @local/roc-template:0.1.0 my-letter   # 由範本建立新文件
 
 - 值為 `none`：印出欄名，內容留白（如「速別：」）。
 - 值為 `false`：整列不印。令、公告預設不印受文者、正副本等（附件7「令、公告不須此項」）。
-- `contact` 可傳 dictionary，逐列印出：`(承辦人: "…", 電話: "…", 電子信箱: "…")`。
+- `sender`（發文者）與 `receiver`（受文者）格式相同：`(name: "…", zip: "…", address: "…", contact: …)`，各鍵皆可省略，只給字串時視為 `name`。同一物件可兼作兩者，例如先 `#let 學務處 = (name: "淡江大學學生事務處", zip: "251301", address: "…")`，回函時當 `sender`、去函時當 `receiver`。
+  - 發文者：`name` 為機關全銜（會銜傳陣列，主辦機關在前）；`zip` 與 `address` 合印為「地址：」；`contact` 可傳 dictionary，逐列印出：`(承辦人: "…", 電話: "…", 電子信箱: "…")`。令、公告、開會通知單只印 `name`。
+  - 受文者：`zip`、`address` 各占一列印於「受文者」之上（郵寄時使用）；不印 `contact`。`name` 傳陣列時以「、」串接。
 
 ### 簽名與印信
 

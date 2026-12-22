@@ -80,11 +80,38 @@
   ))
 }
 
+// 發文者、受文者共用之格式：
+//   (name: 名稱, zip: 郵遞區號, address: 地址, contact: 聯絡方式)
+// 各鍵皆可省略。直接給字串、content 或陣列時，視為只有 name。
+// 同一物件可兼作發文者與受文者；受文者不印 contact。
+#let _party-keys = ("name", "zip", "address", "contact")
+
+#let _party(v, role) = {
+  if v == none or v == false { return (name: v, zip: none, address: none, contact: none) }
+  if type(v) != dictionary { v = (name: v) }
+  for k in v.keys() {
+    if k not in _party-keys {
+      panic(role + " 不認得鍵「" + k + "」；可用的鍵為 " + _party-keys.join("、"))
+    }
+  }
+  (name: none, zip: none, address: none, contact: none) + v
+}
+
+#let _given(v) = v != none and v != false
+
+// 郵遞區號與地址連寫，如「251301新北市淡水區英專路151號」。
+#let _full-address(p) = {
+  let parts = (p.zip, p.address).filter(_given)
+  if parts.len() > 0 { parts.map(_fmt).join() }
+}
+
 // 地址、聯絡方式（發文機關）
-#let _sender(address, contact) = {
+#let _sender(p) = {
   let lines = ()
-  if address != none and address != false { lines.push(field("地址", address)) }
-  if contact != none and contact != false {
+  let address = _full-address(p)
+  let contact = p.contact
+  if address != none { lines.push(field("地址", address)) }
+  if _given(contact) {
     if type(contact) == dictionary {
       for (k, v) in contact { lines.push(field(k, v)) }
     } else {
@@ -92,6 +119,15 @@
     }
   }
   if lines.len() > 0 { pad(left: 50%, stack(spacing: 0.35em, ..lines)) }
+}
+
+// 郵遞區號、地址（各占一列，不冠欄名）及「受文者：」。
+#let _receiver(p, sz) = {
+  text(size: sz.meta, {
+    if _given(p.zip) { block(spacing: 0.5em, _fmt(p.zip)) }
+    if _given(p.address) { block(spacing: 0.5em, _fmt(p.address)) }
+  })
+  text(size: sz.receiver, field("受文者", p.name))
 }
 
 // 預留之圖檔位置：有圖則置入，無圖則留白；兩者所占空間相同，補圖後版面不變。
@@ -132,12 +168,16 @@
 /// 公文骨架。函、書函、令、公告均由此衍生。
 ///
 /// - kind: 文別，如「函」「書函」「令」「公告」。
-/// - org: 機關全銜；會銜時傳陣列，主辦機關在前。
+/// - sender, receiver: 發文者、受文者，格式相同：
+///   `(name: 名稱, zip: 郵遞區號, address: 地址, contact: 聯絡方式)`，各鍵皆可省略；
+///   只給字串時視為 name。
+///   - sender.name 為機關全銜（印於文首）；會銜時傳陣列，主辦機關在前。
+///   - sender.zip、address 合印為「地址：」；contact 可為 dictionary，
+///     如 `(承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "x@y.z")`，逐列印出。
+///   - receiver.zip、address 印於「受文者」之上（郵寄時使用）；不印 contact。
+///   - receiver: false 則不列受文者；name 為陣列時以「、」串接。
+/// - sender-info: 是否印發文者地址與聯絡方式（令、公告預設 false）。
 /// - file-no, retention: 檔號、保存年限。
-/// - address, contact: 發文機關地址與聯絡方式；contact 可為 dictionary，
-///   如 `(承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "x@y.z")`，逐列印出。
-/// - zip, receiver-address: 受文者郵遞區號與地址（郵寄時使用）。
-/// - receiver: 受文者。
 /// - date: 發文日期（datetime 自動轉為「中華民國115年12月18日」）。
 /// - number: 發文字號，可用 `doc-no("淡學會", serial(date, 1))` 產生。
 /// - speed: 速別（最速件、速件、普通件）。
@@ -152,14 +192,11 @@
 /// - seal-size: 印信之邊長，亦為留白之大小。
 #let official(
   kind: "函",
-  org: "（機關全銜）",
+  sender: "（機關全銜）",
+  sender-info: true,
+  receiver: none,
   file-no: none,
   retention: none,
-  address: none,
-  contact: none,
-  zip: none,
-  receiver-address: none,
-  receiver: none,
   date: none,
   number: none,
   speed: none,
@@ -180,22 +217,20 @@
 ) = {
   let sz = default-sizes + sizes
   show: paper.with(font: font, size: sz.body, footer-size: sz.footer, binding: binding, page-label: page-label)
+  let from = _party(sender, "sender")
+  let org = from.name
   set document(title: plain(if type(org) == array { org.first() } else { org }) + kind)
 
   text(size: sz.meta, _file-box(file-no, retention))
   v(0.4em)
   text(size: sz.title, _title(org, kind))
   v(0.2em)
-  text(size: sz.meta, _sender(address, contact))
+  if sender-info { text(size: sz.meta, _sender(from)) }
 
   // 受文者
   if receiver != false {
     v(0.6em)
-    text(size: sz.meta, {
-      if zip != none and zip != false { block(spacing: 0.5em, _fmt(zip)) }
-      if receiver-address != none and receiver-address != false { block(spacing: 0.5em, _fmt(receiver-address)) }
-    })
-    text(size: sz.receiver, field("受文者", receiver))
+    _receiver(_party(receiver, "receiver"), sz)
   } else { v(0.6em) }
 
   // 發文日期、字號等；右側為印信位置
@@ -243,7 +278,7 @@
 /// 令：公布法律、發布法規命令、人事命令時使用。不分段，動詞在前；不列受文者、正副本。
 #let order = official.with(
   kind: "令",
-  address: false, contact: false, zip: false, receiver-address: false, receiver: false,
+  sender-info: false, receiver: false,
   speed: false, secrecy: false, attachments: false, to: false, cc: false,
   seal: none,
 )
@@ -253,7 +288,7 @@
 /// 刊登於公報、電子公布欄者免蓋印信、免署首長職銜姓名（`seal: false, signer: false`）。
 #let announcement = official.with(
   kind: "公告",
-  address: false, contact: false, zip: false, receiver-address: false, receiver: false,
+  sender-info: false, receiver: false,
   speed: false, secrecy: false, attachments: false, to: false, cc: false,
   seal: none,
 )
@@ -263,18 +298,17 @@
 // ---------------------------------------------------------------------------
 
 /// 開會通知單。`prefix` 可改為「會勘」。本文（body）印於「備註」。
+/// - sender, receiver: 同 `official`；發文者只印 name（機關全銜），不印地址與聯絡方式。
 /// - subject, time, location, chair, liaison: 事由、時間、地點、主持人、聯絡人及電話。
 /// - attendees, observers, cc: 出席者、列席者、副本。
 /// - signer: 通常為條戳，如 `[（淡江大學學生會學生議會條戳）]`。
 /// - signature: 簽名或條戳圖檔；與 signer 均為 none 時保留空白待補。
 #let meeting-notice(
   prefix: "開會",
-  org: "（機關全銜）",
+  sender: "（機關全銜）",
+  receiver: none,
   file-no: none,
   retention: none,
-  zip: none,
-  receiver-address: none,
-  receiver: none,
   date: none,
   number: none,
   speed: none,
@@ -299,17 +333,14 @@
 ) = {
   let sz = default-sizes + sizes
   show: paper.with(font: font, size: sz.body, footer-size: sz.footer, binding: binding, page-label: page-label)
-  set document(title: plain(org) + prefix + "通知單")
+  let org = _party(sender, "sender").name
+  set document(title: plain(if type(org) == array { org.first() } else { org }) + prefix + "通知單")
 
   text(size: sz.meta, _file-box(file-no, retention))
   v(0.4em)
   text(size: sz.title, _title(org, prefix + "通知單"))
   v(0.6em)
-  text(size: sz.meta, {
-    if zip != none and zip != false { block(spacing: 0.5em, _fmt(zip)) }
-    if receiver-address != none and receiver-address != false { block(spacing: 0.5em, _fmt(receiver-address)) }
-  })
-  if receiver != false { text(size: sz.receiver, field("受文者", receiver)) }
+  if receiver != false { _receiver(_party(receiver, "receiver"), sz) }
 
   text(size: sz.meta, {
     v(0.3em)

@@ -5,11 +5,14 @@
 #let today = datetime.today()
 
 #show: 函.with(
-  org: "（機關全銜）",
+  sender: (
+    name: "（機關全銜）",
+    zip: "（郵遞區號）",
+    address: "（地址）",
+    contact: (承辦人: "○○○", 電話: "(02)0000-0000", 電子信箱: "name@example.org"),
+  ),
+  receiver: "（受文者）",  // 郵寄時改為 (name: "…", zip: "…", address: "…")
   retention: "1年",
-  address: "（郵遞區號及地址）",
-  contact: (承辦人: "○○○", 電話: "(02)0000-0000", 電子信箱: "name@example.org"),
-  receiver: "（受文者）",
   date: today,
   number: doc-no("○○", serial(today, 1)),
   speed: "普通件",

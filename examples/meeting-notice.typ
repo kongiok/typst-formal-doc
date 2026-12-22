@@ -4,7 +4,7 @@
 #let d = datetime(year: 2026, month: 12, day: 18)
 
 #show: 開會通知單.with(
-  org: "淡江大學學生會學生議會",
+  sender: "淡江大學學生會學生議會",
   retention: "1年",
   receiver: "如出列席者",
   date: d,

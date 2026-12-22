@@ -4,7 +4,7 @@
 #let d = datetime(year: 2026, month: 12, day: 18)
 
 #show: 公告.with(
-  org: "淡江大學學生會選舉委員會",
+  sender: "淡江大學學生會選舉委員會",
   date: d,
   number: doc-no("淡學選", serial(d, 3)),
   signer: (title: "主任委員", name: "李大華"),
