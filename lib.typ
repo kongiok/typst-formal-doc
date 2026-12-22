@@ -1,4 +1,4 @@
-// roc-template：以 Typst 撰寫中華民國公文、法規與法制作業文書。
+// formal-doc-template：以 Typst 撰寫中華民國公文、法規與法制作業文書。
 //
 //   公文　　：letter（函）、note-letter（書函）、order（令）、announcement（公告）、
 //             meeting-notice（開會通知單）、memo（簽）

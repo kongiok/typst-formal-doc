@@ -13,13 +13,13 @@ done
 '''
 
 [tasks.install]
-description = "將本專案連結為本機套件 @local/roc-template:0.1.0"
+description = "將本專案連結為本機套件 @local/formal-doc-template:0.1.0"
 run = '''
 case "$(uname)" in
   Darwin) base="$HOME/Library/Application Support/typst/packages/local" ;;
   *) base="${XDG_DATA_HOME:-$HOME/.local/share}/typst/packages/local" ;;
 esac
-mkdir -p "$base/roc-template"
-ln -sfn "$PWD" "$base/roc-template/0.1.0"
-echo "linked -> $base/roc-template/0.1.0"
+mkdir -p "$base/formal-doc-template"
+ln -sfn "$PWD" "$base/formal-doc-template/0.1.0"
+echo "linked -> $base/formal-doc-template/0.1.0"
 '''

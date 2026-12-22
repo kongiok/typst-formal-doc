@@ -1,6 +1,6 @@
-// 以 `typst init @local/roc-template:0.1.0 my-doc` 建立。
+// 以 `typst init @local/formal-doc-template:0.1.0 my-doc` 建立。
 // 其他文別（令、公告、簽、開會通知單、法規、條文對照表、議案關係文書）見 examples/。
-#import "@local/roc-template:0.1.0": *
+#import "@local/formal-doc-template:0.1.0": *
 
 #let today = datetime.today()
 

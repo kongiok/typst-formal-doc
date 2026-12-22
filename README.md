@@ -1,4 +1,4 @@
-# roc-template
+# formal-doc-template
 
 以 Typst 撰寫中華民國公文、法規與法制作業文書的範本。
 
@@ -18,14 +18,14 @@
 ## 安裝與使用
 
 ```sh
-mise run install   # 將本專案連結為 @local/roc-template:0.1.0
+mise run install   # 將本專案連結為 @local/formal-doc-template:0.1.0
 mise run build     # 編譯 examples/ 至 out/
 
-typst init @local/roc-template:0.1.0 my-letter   # 由範本建立新文件
+typst init @local/formal-doc-template:0.1.0 my-letter   # 由範本建立新文件
 ```
 
 ```typ
-#import "@local/roc-template:0.1.0": *
+#import "@local/formal-doc-template:0.1.0": *
 
 #let d = datetime(year: 2026, month: 12, day: 18)
 

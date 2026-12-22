@@ -1,5 +1,5 @@
 [package]
-name = "roc-template"
+name = "formal-doc-template"
 version = "0.1.0"
 entrypoint = "lib.typ"
 authors = ["kongiok"]
