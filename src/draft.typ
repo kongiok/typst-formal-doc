@@ -16,19 +16,18 @@
   else { str(no) }
 }
 
-/// 草案標題（法制作業應注意事項第三點、第四點、第六點、第七點）。
+/// 草案標題（中央行政機關法制作業應注意事項第三點、第四點、第六點、第七點）：
+/// 全案修正（修正條文達二分之一）→（名稱）修正草案；
+/// 部分修正（4 條以上）→（名稱）部分條文修正草案／部分規定修正草案；
+/// 少數修正（3 條以下）→（名稱）第○條、第○條修正草案。
 ///
-/// - name: 法規（或行政規則）名稱；名稱有修正者，以舊名稱為標題。
-/// - action: "enact"（制定、訂定）或 "amend"（修正）。
-/// - kind: "law"（法規，以「條」計）或 "rule"（行政規則，以「點」計）。
-/// - amended: 修正之條（點）次陣列，元素為整數、(條, 之幾) 或字串，如 (5, (10, 1))。
-/// - total: 全部條（點）數；修正條文達二分之一者為「修正草案」。
-/// - suffix: 附加於後，如「總說明」「對照表」。
-///
-/// 規則：
-///   全案修正（≥ 1/2）　→（名稱）修正草案
-///   部分修正（≥ 4）　　→（名稱）部分條文修正草案／部分規定修正草案
-///   少數修正（≤ 3）　　→（名稱）第○條、第○條修正草案
+/// - name (str): 法規（或行政規則）名稱；名稱有修正者，以舊名稱為標題。
+/// - action (str): "enact"（制定、訂定）或 "amend"（修正）。
+/// - kind (str): "law"（法規，以「條」計）或 "rule"（行政規則，以「點」計）。
+/// - amended (array): 修正之條（點）次，元素為整數、(條, 之幾) 或字串，如 (5, (10, 1))。
+/// - total (int, none): 全部條（點）數，用以判斷是否達二分之一；none 則不判斷。
+/// - suffix (str): 附加於後，如「總說明」「對照表」。
+/// -> str
 #let draft-title(name, action: "amend", kind: "law", amended: (), total: none, suffix: "") = {
   let unit = if kind == "rule" { "點" } else { "條" }
   if action == "enact" { return name + "草案" + suffix }
@@ -50,6 +49,12 @@
 
 /// 總說明：序言說明制定（修正）理由與沿革，並逐點簡要列明要點（以 `+` 清單書寫）。
 /// 序言段落首行縮排二字。
+///
+/// - title (str, content): 標題，可用 `draft-title(..., suffix: "總說明")` 產生。
+/// - body (content): 內容。
+/// - size (length): 內文字級。
+/// - title-size (length): 標題字級。
+/// -> content
 #let general-explanation(title, body, size: 14pt, title-size: 18pt) = {
   _title-block(title, title-size)
   set text(size: size)
@@ -124,15 +129,21 @@
 }
 
 /// 修正條文對照表（三欄：修正條文｜現行條文｜說明），依立法院議案關係文書格式。
-///
-/// rows：每列一個 dictionary：
-///   (no: 5, new: [第五條　……], old: [第五條　……], note: [……])
-///   - no：條次（供自動標題用），可為整數、(10, 1)（第十條之一）或字串。
-///   - 項與項之間空一行，自動縮排；款、目以 `+` 清單書寫。
-///   - 新增條文省略 old；刪除條文 new 寫 [第十二條　（刪除）]。
-/// title：auto 則依 draft-title 規則產生。
+/// rows 每列一個 dictionary：`(no: 5, new: [第五條　……], old: [第五條　……], note: [……])`。
+/// 項與項之間空一行，自動縮排；款、目以 `+` 清單書寫。新增條文省略 old；刪除條文 new 寫 `[第十二條　（刪除）]`。
 /// 修正處以 `#ins[...]` 加底線：新增文字標於修正條文欄，刪除文字標於現行條文欄。
-/// font、title-font：表格內文（明體）、標題（楷體）之字型。
+///
+/// - name (str): 法規名稱，供自動產生標題。
+/// - kind (str): "law"（條文）或 "rule"（規定）。
+/// - total (int, none): 全部條（點）數，供判斷標題用語，見 `draft-title`。
+/// - title (auto, str, content): 標題；auto 則依 `draft-title` 規則產生。
+/// - rows (array): 各列，鍵為 no（條次：整數、(10, 1) 或字串）、new、old、note。
+/// - columns (array): 三欄之寬度。
+/// - font (str, array): 表格內文字型（明體）。
+/// - size (length): 表格內文字級。
+/// - title-font (str, array): 標題字型（楷體）。
+/// - title-size (length): 標題字級。
+/// -> content
 #let amend-table(
   name: "（法規名稱）",
   kind: "law",
@@ -159,7 +170,18 @@
 }
 
 /// 制定（訂定）案之逐條說明（兩欄：條文｜說明）。
-/// rows：(text: [第一條　……], note: [……])
+/// rows 每列一個 dictionary：`(text: [第一條　……], note: [……])`。
+///
+/// - name (str): 法規名稱，供自動產生標題。
+/// - kind (str): "law"（條文）或 "rule"（規定）。
+/// - title (auto, str, content): 標題；auto 則為「（名稱）草案」。
+/// - rows (array): 各列，鍵為 text、note。
+/// - columns (array): 兩欄之寬度。
+/// - font (str, array): 表格內文字型（明體）。
+/// - size (length): 表格內文字級。
+/// - title-font (str, array): 標題字型（楷體）。
+/// - title-size (length): 標題字級。
+/// -> content
 #let enact-table(
   name: "（法規名稱）",
   kind: "law",
@@ -181,6 +203,9 @@
 }
 
 /// 修正處標示（底線，標點亦連續劃線）。
+///
+/// - body (content): 修正之文字。
+/// -> content
 #let ins(body) = underline(offset: 0.16em, stroke: 0.5pt, evade: false, body)
 
 // ---------------------------------------------------------------------------
@@ -188,7 +213,12 @@
 // ---------------------------------------------------------------------------
 
 /// 提案人、連署人名單：每列 columns 人；二字姓名中間空一字，與三字姓名等寬。
-/// - indent: 名單左縮排。
+///
+/// - label (str): 名單標題，如「提案人」「連署人」。
+/// - names (array): 姓名。
+/// - columns (int): 每列人數。
+/// - indent (length): 名單左縮排。
+/// -> content
 #let signers(label, names, columns: 5, indent: 11em) = context {
   let l = label + "："
   let w = measure(l).width
@@ -207,19 +237,23 @@
 }
 
 /// 議案關係文書（仿立法院議案關係文書）。
-///
-/// - assembly: 議會名稱，如「立法院」「淡江大學學生會學生議會」。
-/// - session: 屆次會期，如「第46屆第1會期第3次會議」；印於每頁頁首。
-/// - bill-no: 議案編號（右上角）；none 不印。
-/// - since: 標題旁之編號起始註記，如「中華民國41年9月起編號」；none 不印。
-/// - serial: 字號，如 ("院總第20號", "委員提案第11008086號")，首項字級較大。
-/// - date: 印發日期。
-/// - start-page: 起始頁碼。
-/// - page-label: 頁碼格式，預設「委 59」（委員提案）。
-/// - font, ming-font: 標題與案由（楷體）、其餘內文（明體）之字型。
-///
 /// 本文依序為 `#案由[]`、`#說明[]`、`#signers("提案人", (...))`、`#signers("連署人", (...))`，
 /// 換頁後接 `#amend-table(...)`。
+///
+/// - assembly (str): 議會名稱，如「立法院」「淡江大學學生會學生議會」。
+/// - session (str, none): 屆次會期，如「第46屆第1會期第3次會議」；印於每頁頁首。
+/// - bill-no (str, content, none): 議案編號（右上角）；none 不印。
+/// - since (str, none): 標題旁之編號起始註記，如「中華民國41年9月起編號」；none 不印。
+/// - serial (array): 字號，如 ("院總第20號", "委員提案第11008086號")，首項字級較大。
+/// - date (datetime, none): 印發日期；none 不印。
+/// - start-page (int): 起始頁碼。
+/// - font (str, array): 標題與案由之字型（楷體）。
+/// - ming-font (str, array): 其餘內文之字型（明體）。
+/// - size (length): 內文字級。
+/// - binding (bool): 是否印裝訂線。
+/// - page-label (function, none): 頁碼格式，預設「委 59」（委員提案）。
+/// - body (content): 案由、說明、提案人及連署人名單、對照表。
+/// -> content
 #let bill(
   assembly: "立法院",
   session: none,

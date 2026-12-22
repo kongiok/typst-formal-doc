@@ -11,8 +11,13 @@
 
 #import "util.typ": zh-num, fw-num, stem, branch
 
+/// 目前之分項層級（0 為本文）。供巢狀清單決定標號樣式。
 #let item-depth = state("roc.item-depth", 0)
 
+/// 分項標號樣式表，各為依層級排列之函式陣列 `n => str`：
+/// - gongwen：公文（文書處理手冊附件3）一、→ (一) → １、→ (１) → 甲、→ (甲) → 子、→ (子)
+/// - law：法規（中央法規標準法第8條）一、→（一）→ 1. → (1) → 甲、→（甲）
+/// - bill：立法院議案關係文書，同 law 而括號為半形
 #let label-styles = (
   gongwen: (
     n => zh-num(n) + "、",
@@ -46,10 +51,13 @@
 #let _labels(style) = if type(style) == array { style } else { label-styles.at(style) }
 
 /// 排一個帶標號的項目：標號後接內文，續行懸掛對齊。
-/// - label: 標號字串（如「一、」）。
-/// - offset: 相對於外層之左縮排。
-/// - depth: 內文中之巢狀清單所處層級。
-/// - hang: 續行相對於標號之縮排；auto 則對齊標號後之文字。
+///
+/// - label (str, content): 標號，如「一、」。
+/// - body (content): 項目內容。
+/// - offset (length): 相對於外層之左縮排。
+/// - depth (int, none): 內文中之巢狀清單所處層級；none 則不變更。
+/// - hang (auto, length): 續行相對於標號之縮排；auto 則對齊標號後之文字。
+/// -> content
 #let hanging-item(label, body, offset: 0em, depth: none, hang: auto) = context {
   let lw = measure(label).width
   let w = if hang == auto { lw } else { hang }
@@ -62,10 +70,14 @@
   }))
 }
 
-/// 將一個 enum 依指定標號樣式重排。
-/// - indent: 第一層標號相對外層之縮排。
-/// - step: 每下一層，標號比上一層標號再縮排多少。
-/// - hang: 續行縮排；auto、長度，或依層級排列之陣列（最後一項沿用至更深層）。
+/// 將一個 enum 依指定標號樣式重排。通常不直接呼叫，改用 `use-items`。
+///
+/// - it (content): enum 元素。
+/// - style (str, array): "gongwen"、"law"、"bill"，或自訂之函式陣列（見 `label-styles`）。
+/// - indent (length): 第一層標號相對外層之縮排。
+/// - step (length): 每下一層，標號比上一層標號再縮排多少。
+/// - hang (auto, length, array): 續行縮排；陣列則依層級排列，最後一項沿用至更深層。
+/// -> content
 #let render-enum(it, style: "gongwen", indent: 1em, step: 1em, hang: auto) = context {
   let labels = _labels(style)
   let d = item-depth.get()
@@ -80,7 +92,15 @@
   }
 }
 
-/// 套用分項標號之 show 規則。用法：`#show: use-items.with(style: "law")`
+/// 套用分項標號之 show 規則：以 `+` 清單書寫，即自動換成公文或法規標號並懸掛縮排。
+/// 用法：`#show: use-items.with(style: "law")`
+///
+/// - style (str, array): "gongwen"、"law"、"bill"，或自訂之函式陣列（見 `label-styles`）。
+/// - indent (length): 第一層標號相對外層之縮排。
+/// - step (length): 每下一層，標號比上一層標號再縮排多少。
+/// - hang (auto, length, array): 續行縮排；陣列則依層級排列，最後一項沿用至更深層。
+/// - body (content): 文件內容。
+/// -> content
 #let use-items(style: "gongwen", indent: 1em, step: 1em, hang: auto, body) = {
   show enum: it => render-enum(it, style: style, indent: indent, step: step, hang: hang)
   body

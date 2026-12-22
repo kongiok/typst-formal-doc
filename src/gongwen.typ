@@ -20,7 +20,12 @@
   else { v }
 }
 
-/// 欄名＋內容，續行懸掛對齊於冒號之後。
+/// 欄名＋內容一列，續行懸掛對齊於冒號之後（如「發文日期：……」）。
+///
+/// - name (str, content): 欄名。
+/// - value (str, content, datetime, array, none, bool): 內容；datetime 轉為民國日期，陣列以「、」串接，none 或 false 留白。
+/// - colon (str, content): 欄名後之冒號。
+/// -> content
 #let field(name, value, colon: "：") = context {
   let l = name + colon
   let w = measure(l).width
@@ -32,7 +37,13 @@
 
 /// 段落（主旨、說明、辦法、依據、公告事項、擬辦……）。
 /// 段名之上不冠數字；無項次時文字緊接冒號之右書寫，續行對齊；
-/// 分項條列時（以 `+` 清單書寫）另列縮格書寫。
+/// 分項條列時（以 `+` 清單書寫）另列縮格書寫。字型、行距可由 `segment-styles` 依段名覆寫。
+/// 通常改用 `主旨`、`說明` 等別名。
+///
+/// - name (str): 段名。
+/// - body (content): 段落內容。
+/// - colon (str, content): 段名後之冒號。
+/// -> content
 #let segment(name, body, colon: "：") = context {
   let st = segment-styles.get().at(name, default: (:))
   set text(..st.at("text", default: (:)))
@@ -47,15 +58,55 @@
   }
 }
 
+/// 主旨：全文精要，說明行文目的與期望；力求具體扼要，不分項。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 主旨 = segment.with("主旨")
+/// 說明：敘述事實、來源或理由；分項時以 `+` 清單書寫。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 說明 = segment.with("說明")
+/// 辦法：向受文者提出之具體要求；可依內容改稱「建議」「請求」「擬辦」「核示事項」。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 辦法 = segment.with("辦法")
+/// 建議：「辦法」段之改稱，向上級提出建議時使用。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 建議 = segment.with("建議")
+/// 請求：「辦法」段之改稱，向受文者提出請求時使用。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 請求 = segment.with("請求")
+/// 擬辦：簽之第三段，承辦人提出之處理意見。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 擬辦 = segment.with("擬辦")
+/// 依據：公告之依據，敘明法規名稱及條次或事實。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 依據 = segment.with("依據")
+/// 公告事項：公告之具體內容；分項時以 `+` 清單書寫。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 公告事項 = segment.with("公告事項")
+/// 核示事項：「辦法」段之改稱，請上級核示時使用。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 核示事項 = segment.with("核示事項")
+/// 案由：議案之案由（議案關係文書用）。
+///
+/// - body (content): 段落內容。
+/// -> content
 #let 案由 = segment.with("案由")
 
 // 檔號、保存年限（右上）
@@ -165,31 +216,41 @@
 // 函（及書函、令、公告之共同骨架）
 // ---------------------------------------------------------------------------
 
-/// 公文骨架。函、書函、令、公告均由此衍生。
+/// 公文骨架。函、書函、令、公告均由此衍生；通常直接用 `函`（letter）等文別。
+/// 欄位值之約定：none 印出欄名、內容留白；false 整列不印。
 ///
-/// - kind: 文別，如「函」「書函」「令」「公告」。
-/// - sender, receiver: 發文者、受文者，格式相同：
-///   `(name: 名稱, zip: 郵遞區號, address: 地址, contact: 聯絡方式)`，各鍵皆可省略；
-///   只給字串時視為 name。
-///   - sender.name 為機關全銜（印於文首）；會銜時傳陣列，主辦機關在前。
-///   - sender.zip、address 合印為「地址：」；contact 可為 dictionary，
-///     如 `(承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "x@y.z")`，逐列印出。
-///   - receiver.zip、address 印於「受文者」之上（郵寄時使用）；不印 contact。
-///   - receiver: false 則不列受文者；name 為陣列時以「、」串接。
-/// - sender-info: 是否印發文者地址與聯絡方式（令、公告預設 false）。
-/// - file-no, retention: 檔號、保存年限。
-/// - date: 發文日期（datetime 自動轉為「中華民國115年12月18日」）。
-/// - number: 發文字號，可用 `doc-no("淡學會", serial(date, 1))` 產生。
-/// - speed: 速別（最速件、速件、普通件）。
-/// - secrecy: 密等及解密條件或保密期限。
-/// - attachments: 附件。
-/// - to, cc: 正本、副本（字串或陣列）。
-/// - signature: 簽名圖檔，如 `image("signature.png")`；none 則保留空白待補。
-/// - signature-height: 簽名圖檔之高度，亦為留白之高度。
-/// - signer: 文字署名；false 則不印署名亦不留白。詳見 `_signature`。
-/// - seal: 印信圖檔，如 `image("seal.png")`，置於發文字號右側（附件7說明三）；
-///   none 則保留空白待補，false 則不留位置（函、書函之預設）。
-/// - seal-size: 印信之邊長，亦為留白之大小。
+/// - kind (str): 文別，如「函」「書函」「令」「公告」。
+/// - sender (dictionary, str, content, array): 發文者，格式為
+///   `(name: 名稱, zip: 郵遞區號, address: 地址, contact: 聯絡方式)`，各鍵皆可省略；只給字串時視為 name。
+///   name 為機關全銜，會銜時傳陣列（主辦機關在前）；zip 與 address 合印為「地址：」；
+///   contact 可為 dictionary，如 `(承辦人: "王小明", 電話: "(02)2621-5656", 電子信箱: "x@y.z")`，逐列印出。
+/// - sender-info (bool): 是否印發文者地址與聯絡方式；令、公告預設 false。
+/// - receiver (dictionary, str, content, array, none, bool): 受文者，格式同 sender。
+///   zip、address 各占一列印於「受文者」之上（郵寄時使用）；不印 contact。
+///   name 為陣列時以「、」串接；none 留白；false 不列受文者。
+/// - file-no (str, content, none, bool): 檔號。
+/// - retention (str, content, none, bool): 保存年限，如「1年」「永久」。
+/// - date (datetime, str, content, none): 發文日期；datetime 轉為「中華民國115年12月18日」，none 印「中華民國　年　月　日」待填。
+/// - number (str, content, none): 發文字號，可用 `doc-no("淡學會", serial(date, 1))` 產生。
+/// - speed (str, none, bool): 速別：最速件、速件、普通件。
+/// - secrecy (str, none, bool): 密等及解密條件或保密期限。
+/// - attachments (str, content, array, none, bool): 附件。
+/// - to (str, content, array, none, bool): 正本。
+/// - cc (str, content, array, none, bool): 副本。
+/// - signer (dictionary, content, none, bool): 署名。`(title: "會長", name: "王小明")` 以文字署名；
+///   只給 title 時職銜後留白待簽；其他 content 照印（如條戳文字）；false 不印亦不留白。
+/// - signature (content, none, bool): 簽名圖檔，如 `image("signature.png")`，取代署名之姓名；
+///   none 保留空白待補；false 不留位置。
+/// - signature-height (length): 簽名圖檔之高度，亦為留白之高度。
+/// - seal (content, none, bool): 印信圖檔，如 `image("seal.png")`，置於發文字號右側（附件7說明三）；
+///   none 保留空白待補；false 不留位置（函、書函之預設）。
+/// - seal-size (length): 印信之邊長，亦為留白之大小。
+/// - font (str, array): 字型，預設標楷體。
+/// - sizes (dictionary): 覆寫字級，鍵為 title、receiver、body、meta、signer、footer，如 `(body: 14pt)`。
+/// - binding (bool): 是否印裝訂線。
+/// - page-label (function, none): 頁碼格式 `(目前頁, 總頁數) => content`；none 不印。
+/// - body (content): 本文（主旨、說明、辦法等段落）。
+/// -> content
 #let official(
   kind: "函",
   sender: "（機關全銜）",
@@ -269,13 +330,19 @@
 
 /// 函：各機關處理公務（上行、平行、下行）及民眾與機關間申請與答復時使用。
 /// 結構採「主旨」「說明」「辦法」3段式，可用1段完成者不必湊成2段、3段。
+/// 參數見 `official`。用法：`#show: 函.with(sender: …, receiver: …, …)`
+/// -> content
 #let letter = official.with(kind: "函")
 
 /// 書函：公務未決階段磋商、徵詢意見或通報，或簡單答復、寄送文件時使用。
-/// 署名通常改蓋機關（單位）條戳，可傳 `signer: [（淡江大學學生會條戳）]`。
+/// 署名通常改蓋機關（單位）條戳，可傳 `signer: [（淡江大學學生會條戳）]`。參數見 `official`。
+/// -> content
 #let note-letter = official.with(kind: "書函")
 
-/// 令：公布法律、發布法規命令、人事命令時使用。不分段，動詞在前；不列受文者、正副本。
+/// 令：公布法律、發布法規命令、人事命令時使用。不分段，動詞在前。
+/// 不列受文者、正副本、速別、密等、附件，不印發文者地址與聯絡方式；預設保留印信位置。
+/// 參數見 `official`。
+/// -> content
 #let order = official.with(
   kind: "令",
   sender-info: false, receiver: false,
@@ -286,6 +353,9 @@
 /// 公告：就主管業務或依法令規定，向公眾或特定對象宣布周知時使用。
 /// 結構分「主旨」「依據」「公告事項」（或「說明」）3段。
 /// 刊登於公報、電子公布欄者免蓋印信、免署首長職銜姓名（`seal: false, signer: false`）。
+/// 不列受文者、正副本、速別、密等、附件，不印發文者地址與聯絡方式；預設保留印信位置。
+/// 參數見 `official`。
+/// -> content
 #let announcement = official.with(
   kind: "公告",
   sender-info: false, receiver: false,
@@ -297,12 +367,35 @@
 // 開會（會勘）通知單（附件1）
 // ---------------------------------------------------------------------------
 
-/// 開會通知單。`prefix` 可改為「會勘」。本文（body）印於「備註」。
-/// - sender, receiver: 同 `official`；發文者只印 name（機關全銜），不印地址與聯絡方式。
-/// - subject, time, location, chair, liaison: 事由、時間、地點、主持人、聯絡人及電話。
-/// - attendees, observers, cc: 出席者、列席者、副本。
-/// - signer: 通常為條戳，如 `[（淡江大學學生會學生議會條戳）]`。
-/// - signature: 簽名或條戳圖檔；與 signer 均為 none 時保留空白待補。
+/// 開會（會勘）通知單（文書處理手冊附件1）。本文印於「備註」。
+///
+/// - prefix (str): 「開會」或「會勘」，用於標題及事由、時間、地點之欄名。
+/// - sender (dictionary, str, content, array): 發文者，格式同 `official`；只印 name（機關全銜）。
+/// - receiver (dictionary, str, content, array, none, bool): 受文者，格式同 `official`。
+/// - file-no (str, content, none, bool): 檔號。
+/// - retention (str, content, none, bool): 保存年限。
+/// - date (datetime, str, content, none): 發文日期。
+/// - number (str, content, none): 發文字號。
+/// - speed (str, none, bool): 速別。
+/// - secrecy (str, none, bool): 密等及解密條件或保密期限。
+/// - attachments (str, content, array, none, bool): 附件，如「議程1份」。
+/// - subject (str, content, none): 開會事由。
+/// - time (str, content, none): 開會時間，可用 `roc-datetime` 產生。
+/// - location (str, content, none): 開會地點。
+/// - chair (str, content, none): 主持人。
+/// - liaison (str, content, none): 聯絡人及電話。
+/// - attendees (str, content, array, none, bool): 出席者。
+/// - observers (str, content, array, none, bool): 列席者。
+/// - cc (str, content, array, none, bool): 副本。
+/// - signer (dictionary, content, none, bool): 署名，通常為條戳，如 `[（淡江大學學生會學生議會條戳）]`。
+/// - signature (content, none, bool): 簽名或條戳圖檔；與 signer 均為 none 時保留空白待補。
+/// - signature-height (length): 圖檔之高度，亦為留白之高度。
+/// - font (str, array): 字型。
+/// - sizes (dictionary): 覆寫字級，見 `official`。
+/// - binding (bool): 是否印裝訂線。
+/// - page-label (function, none): 頁碼格式；none 不印。
+/// - body (content): 備註。
+/// -> content
 #let meeting-notice(
   prefix: "開會",
   sender: "（機關全銜）",
@@ -375,12 +468,24 @@
 // ---------------------------------------------------------------------------
 
 /// 簽：承辦人員就職掌事項，或下級機關首長對上級機關首長有所陳述、請示、請求、建議時使用。
-/// 先簽後稿者按「主旨」「說明」「擬辦」3段式；簽宜載明年月日及單位。
-/// - unit: 簽辦單位（印於「於」之後）。
-/// - mode: 左上角標註，如「簽稿併陳」「先簽後稿」；none 不印。
-/// - closing: 文末陳核語，如 `[敬陳　主任秘書　轉陳　會長]`。
-/// - signer: 承辦人署名，如 `[承辦人　王小明]`；只印職稱、姓名留白待簽用 `(title: "承辦人")`。
-/// - signature: 簽名圖檔；與 signer 均為 none 時保留空白待補。
+/// 先簽後稿者按「主旨」「說明」「擬辦」3段式；簽宜載明年月日及單位（文書處理手冊第19點、附錄6）。
+///
+/// - unit (str, content): 簽辦單位，印於「於」之後。
+/// - date (datetime, none): 日期；none 則印「　年　月　日」待填。
+/// - mode (str, content, none): 左上角標註，如「簽稿併陳」「先簽後稿」；none 不印。
+/// - file-no (str, content, none, bool): 檔號。
+/// - retention (str, content, none, bool): 保存年限。
+/// - closing (content, none): 文末陳核語，如 `[敬陳　主任秘書　轉陳　會長]`；none 不印。
+/// - signer (dictionary, content, none, bool): 承辦人署名，如 `[承辦人　王小明]`；
+///   只印職稱、姓名留白待簽用 `(title: "承辦人")`。
+/// - signature (content, none, bool): 簽名圖檔；與 signer 均為 none 時保留空白待補。
+/// - signature-height (length): 簽名圖檔之高度，亦為留白之高度。
+/// - font (str, array): 字型。
+/// - sizes (dictionary): 覆寫字級，見 `official`。
+/// - binding (bool): 是否印裝訂線。
+/// - page-label (function, none): 頁碼格式；none 不印。
+/// - body (content): 本文（主旨、說明、擬辦）。
+/// -> content
 #let memo(
   unit: "（單位）",
   date: none,
@@ -426,9 +531,21 @@
 }
 
 // 中文別名
+/// 函。見 `letter`。
+/// -> content
 #let 函 = letter
+/// 書函。見 `note-letter`。
+/// -> content
 #let 書函 = note-letter
+/// 令。見 `order`。
+/// -> content
 #let 令 = order
+/// 公告。見 `announcement`。
+/// -> content
 #let 公告 = announcement
+/// 開會（會勘）通知單。見 `meeting-notice`。
+/// -> content
 #let 開會通知單 = meeting-notice
+/// 簽。見 `memo`。
+/// -> content
 #let 簽 = memo
